@@ -16,6 +16,7 @@ import android.util.Log
 import android.view.WindowManager
 import android.view.accessibility.AccessibilityEvent
 import android.view.accessibility.AccessibilityNodeInfo
+import android.view.accessibility.AccessibilityWindowInfo
 import com.google.android.gms.wearable.Wearable
 
 /**
@@ -27,9 +28,31 @@ class PulsoControlService : AccessibilityService() {
 
     private val main = Handler(Looper.getMainLooper())
 
+    /** Última app que emitió un cambio de ventana. Puede ser una capa flotante: ver [currentApp]. */
     @Volatile
     var foregroundPackage: String? = null
         private set
+
+    /** App que Pulso acaba de abrir; vale unos segundos, mientras su ventana aparece. */
+    @Volatile
+    private var justOpened: Pair<String, Long>? = null
+
+    /**
+     * App que de verdad está en pantalla: la de la ventana de aplicación enfocada. No basta con el
+     * último evento: una app con burbuja o capa flotante (p. ej. un localizador) también los emite
+     * aunque Facebook Lite siga al frente.
+     */
+    fun currentApp(): String? {
+        justOpened?.let { (pkg, at) -> if (System.currentTimeMillis() - at < JUST_OPENED_MS) return pkg }
+        val apps = try {
+            windows.filter { it.type == AccessibilityWindowInfo.TYPE_APPLICATION }
+        } catch (e: Exception) {
+            emptyList()
+        }
+        val window = apps.firstOrNull { it.isFocused } ?: apps.firstOrNull { it.isActive }
+        val pkg = window?.root?.packageName?.toString()
+        return pkg?.takeIf { it != packageName } ?: foregroundPackage
+    }
 
     /** Pantalla negra de Pulso activa (se responde al reloj en cada orden). */
     @Volatile
@@ -132,7 +155,7 @@ class PulsoControlService : AccessibilityService() {
     private fun setBlackScreen(on: Boolean) {
         blackScreenOn = on
         keepInFront = if (on) {
-            foregroundPackage?.takeIf { it in SOCIAL_PACKAGES }
+            currentApp()?.takeIf { it in SOCIAL_PACKAGES }
                 ?: socialRoot()?.packageName?.toString()
         } else null
         if (!on) main.removeCallbacks(bringBack)
@@ -144,7 +167,7 @@ class PulsoControlService : AccessibilityService() {
 
     /** Avisa al reloj de un cambio hecho desde el teléfono, para que su botón de luna no mienta. */
     private fun notifyWatch() {
-        val reply = "${PulsoProtocol.ACK_OK}|${PulsoProtocol.CMD_BLACK_SCREEN}|${foregroundPackage.orEmpty()}||" +
+        val reply = "${PulsoProtocol.ACK_OK}|${PulsoProtocol.CMD_BLACK_SCREEN}|${currentApp().orEmpty()}||" +
             if (blackScreenOn) "1" else "0"
         val messages = Wearable.getMessageClient(this)
         Wearable.getNodeClient(this).connectedNodes.addOnSuccessListener { nodes ->
@@ -204,7 +227,8 @@ class PulsoControlService : AccessibilityService() {
     private fun socialRoot(pkg: String? = null): AccessibilityNodeInfo? {
         val wanted = pkg?.let { setOf(it) } ?: SOCIAL_PACKAGES
         val roots = try { windows.mapNotNull { it.root } } catch (e: Exception) { emptyList() }
-        return roots.firstOrNull { it.packageName == foregroundPackage && it.packageName in wanted }
+        val front = currentApp()
+        return roots.firstOrNull { it.packageName == front && it.packageName in wanted }
             ?: roots.firstOrNull { it.packageName in wanted }
             ?: rootInActiveWindow?.takeIf { it.packageName in wanted }
     }
@@ -310,6 +334,7 @@ class PulsoControlService : AccessibilityService() {
         return try {
             startActivity(intent)
             foregroundPackage = pkg
+            justOpened = pkg to System.currentTimeMillis()
             PulsoProtocol.ACK_OK
         } catch (e: Exception) {
             Log.e(TAG, "No se pudo abrir $pkg", e)
@@ -319,7 +344,7 @@ class PulsoControlService : AccessibilityService() {
 
     /** Abre la app (si hace falta) y toca su pestaña de video cuando aparezca. */
     private fun openVideoSection(pkg: String): String {
-        val alreadyOpen = socialRoot(pkg) != null && foregroundPackage == pkg
+        val alreadyOpen = socialRoot(pkg) != null && currentApp() == pkg
         if (!alreadyOpen) {
             val result = openApp(pkg)
             if (result != PulsoProtocol.ACK_OK) return result
@@ -338,11 +363,14 @@ class PulsoControlService : AccessibilityService() {
             }
             when {
                 tapped -> Log.i(TAG, "Pestaña de video abierta en $pkg")
-                attempt < 4 -> tryTapVideoTab(pkg, attempt + 1, 700L)
-                else -> {
+                // Tras reiniciar el teléfono, Facebook Lite tarda varios segundos en mostrar sus pestañas.
+                attempt < VIDEO_TAB_ATTEMPTS -> tryTapVideoTab(pkg, attempt + 1, 700L)
+                // Tocar a ciegas solo si la app está al frente: si no, se tocaría otra cosa.
+                currentApp() == pkg -> {
                     Log.w(TAG, "No encontré la pestaña de video de $pkg; toco su posición habitual")
                     tapFallback(pkg)
                 }
+                else -> Log.w(TAG, "$pkg no llegó a estar al frente; no toco nada")
             }
         }, initialDelay)
     }
@@ -464,6 +492,12 @@ class PulsoControlService : AccessibilityService() {
 
     companion object {
         private const val TAG = "PulsoControl"
+
+        /** Reintentos buscando la pestaña de video, cada 0,7 s tras 1,2 s: unos 12 s en total. */
+        private const val VIDEO_TAB_ATTEMPTS = 15
+
+        /** Cuánto se fía [currentApp] de la app recién abierta antes de mirar las ventanas. */
+        private const val JUST_OPENED_MS = 3_000L
 
         /** "Omitir", "Skip ad", "Saltar anuncio ›", etc. No acepta la cuenta atrás ("Omitir en 5"). */
         private val SKIP_LABEL =
