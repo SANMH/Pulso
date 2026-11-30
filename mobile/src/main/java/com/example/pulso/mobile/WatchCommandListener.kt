@@ -24,7 +24,7 @@ class WatchCommandListener : WearableListenerService() {
             PulsoProtocol.CMD_VOLUME_DOWN -> adjustVolume(AudioManager.ADJUST_LOWER)
             else -> service?.execute(command) ?: PulsoProtocol.ACK_NO_SERVICE
         }
-        val foreground = service?.foregroundPackage.orEmpty()
+        val foreground = service?.currentApp().orEmpty()
         val volume = mediaVolumePercent()
         val black = if (service?.blackScreenOn == true) 1 else 0
         Log.i(TAG, "Orden '$command' -> $result ($foreground, vol $volume%, negra $black)")
