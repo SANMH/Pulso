@@ -250,7 +250,9 @@ class PulsoControlService : AccessibilityService() {
     private fun scroll(forward: Boolean, delay: Long): String {
         main.postDelayed({
             val root = socialRoot()
-            val done = root != null && (tapOwnArrow(root, forward) || scrollList(root, forward))
+            // En Instagram la lista más grande es el paginador de pestañas: ahí se desliza como un dedo.
+            val done = root != null && root.packageName != PulsoProtocol.PKG_INSTAGRAM &&
+                (tapOwnArrow(root, forward) || scrollList(root, forward))
             if (!done) {
                 if (isDebuggable()) logTree(root)
                 dispatchThroughBlack(
