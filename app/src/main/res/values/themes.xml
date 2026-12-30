@@ -2,4 +2,9 @@
 <resources>
 
     <style name="Theme.MyApplication" parent="android:Theme.DeviceDefault.NoActionBar" />
+
+    <!-- Vista del teléfono: sin cerrar al deslizar, para que el deslizamiento llegue al teléfono. -->
+    <style name="Theme.Pulso.Vista" parent="Theme.MyApplication">
+        <item name="android:windowSwipeToDismiss">false</item>
+    </style>
 </resources>

@@ -164,6 +164,7 @@ class PulsoTileService : TileService() {
             .addContent(
                 row(
                     button(PulsoProtocol.CMD_VOLUME_DOWN, ICON_VOL_DOWN, "Bajar volumen", CHIP),
+                    viewButton(),
                     button(PulsoProtocol.CMD_VOLUME_UP, ICON_VOL_UP, "Subir volumen", CHIP)
                 )
             )
@@ -174,14 +175,7 @@ class PulsoTileService : TileService() {
     private fun title(status: Status?): LayoutElementBuilders.LayoutElement {
         val volume = prefs().getInt(KEY_VOLUME, -1)
         val text = (status?.text ?: "Pulso") + if (volume >= 0) " · $volume%" else ""
-        val open = ActionBuilders.LaunchAction.Builder()
-            .setAndroidActivity(
-                ActionBuilders.AndroidActivity.Builder()
-                    .setPackageName(packageName)
-                    .setClassName(MainActivity::class.java.name)
-                    .build()
-            )
-            .build()
+        val open = launchAction(MainActivity::class.java.name)
         return LayoutElementBuilders.Text.Builder()
             .setText(text)
             .setFontStyle(
@@ -200,6 +194,15 @@ class PulsoTileService : TileService() {
             .build()
     }
 
+    private fun launchAction(activity: String) = ActionBuilders.LaunchAction.Builder()
+        .setAndroidActivity(
+            ActionBuilders.AndroidActivity.Builder()
+                .setPackageName(packageName)
+                .setClassName(activity)
+                .build()
+        )
+        .build()
+
     private fun row(vararg items: LayoutElementBuilders.LayoutElement): LayoutElementBuilders.LayoutElement {
         val row = LayoutElementBuilders.Row.Builder()
             .setVerticalAlignment(LayoutElementBuilders.VERTICAL_ALIGN_CENTER)
@@ -212,6 +215,10 @@ class PulsoTileService : TileService() {
 
     private fun gap(height: Int) = LayoutElementBuilders.Spacer.Builder().setHeight(dp(height.toFloat())).build()
 
+    /** Abre la pantalla del teléfono en el reloj. */
+    private fun viewButton(): LayoutElementBuilders.LayoutElement =
+        button(OPEN_VIEW, ICON_VIEW, "Ver el teléfono", CHIP, ACCENT, launch = VideoActivity::class.java.name)
+
     /** Botón redondo (o cápsula si [width] > alto) con un ícono; al tocarlo manda [command]. */
     private fun button(
         command: String,
@@ -219,7 +226,8 @@ class PulsoTileService : TileService() {
         description: String,
         background: Int,
         iconColor: Int = WHITE,
-        width: Int = SIZE
+        width: Int = SIZE,
+        launch: String? = null
     ): LayoutElementBuilders.LayoutElement {
         val image = LayoutElementBuilders.Image.Builder()
             .setResourceId(icon)
@@ -244,7 +252,7 @@ class PulsoTileService : TileService() {
                     .setClickable(
                         ModifiersBuilders.Clickable.Builder()
                             .setId(command)
-                            .setOnClick(ActionBuilders.LoadAction.Builder().build())
+                            .setOnClick(if (launch == null) ActionBuilders.LoadAction.Builder().build() else launchAction(launch))
                             .build()
                     )
                     .setSemantics(ModifiersBuilders.Semantics.Builder().setContentDescription(description).build())
@@ -273,12 +281,14 @@ class PulsoTileService : TileService() {
 
     companion object {
         private const val TAG = "PulsoTile"
-        private const val RESOURCES_VERSION = "1"
+        private const val RESOURCES_VERSION = "2"
         private const val SIZE = 46
         private const val REPLY_TIMEOUT_MS = 8_500L
         private const val KEY_BLACK = "black"
         private const val KEY_VOLUME = "volume"
 
+        private const val OPEN_VIEW = "open_view"
+        private const val ICON_VIEW = "view"
         private const val ICON_UP = "up"
         private const val ICON_DOWN = "down"
         private const val ICON_MOON = "moon"
@@ -288,6 +298,7 @@ class PulsoTileService : TileService() {
         private const val ICON_IG_REELS = "ig_reels"
 
         private val ICONS = mapOf(
+            ICON_VIEW to R.drawable.ic_tile_view,
             ICON_UP to R.drawable.ic_tile_up,
             ICON_DOWN to R.drawable.ic_tile_down,
             ICON_MOON to R.drawable.ic_tile_moon,

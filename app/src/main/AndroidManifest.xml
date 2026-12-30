@@ -30,6 +30,29 @@
             </intent-filter>
         </activity>
 
+        <activity
+            android:name=".remote.VideoActivity"
+            android:exported="true"
+            android:label="Pulso Video"
+            android:theme="@style/Theme.Pulso.Vista">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
+
+        <!-- Prueba: ver la pantalla del teléfono. -->
+        <activity
+            android:name=".remote.ShotActivity"
+            android:exported="true"
+            android:theme="@style/Theme.Pulso.Vista"
+            android:label="Pulso Vista">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
+
         <!-- Widget deslizable de Pulso: se agrega desde la esfera del reloj. -->
         <service
             android:name=".remote.PulsoTileService"
