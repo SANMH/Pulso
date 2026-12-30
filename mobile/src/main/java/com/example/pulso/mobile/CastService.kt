@@ -1,10 +1,12 @@
 package com.example.pulso.mobile
 
+import android.Manifest
 import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.Service
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.content.pm.ServiceInfo
 import android.hardware.display.DisplayManager
 import android.hardware.display.VirtualDisplay
@@ -35,6 +37,7 @@ class CastService : Service() {
 
     private var projection: MediaProjection? = null
     private var display: VirtualDisplay? = null
+    private var audio: CastAudio? = null
 
     @Volatile
     private var running = false
@@ -68,6 +71,9 @@ class CastService : Service() {
         }, Handler(Looper.getMainLooper()))
         projection = media
         running = true
+        if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {
+            audio = CastAudio(this).also { it.start(media) }
+        }
         thread(name = "pulso-cast") { stream(media) }
         return START_NOT_STICKY
     }
@@ -154,6 +160,7 @@ class CastService : Service() {
             channel = opened
             pending = DataOutputStream(Tasks.await(channels.getOutputStream(opened)))
             Log.i(TAG, "Transmitiendo")
+            audio?.attach(node)
         } catch (e: Exception) {
             Log.w(TAG, "No se pudo abrir el canal con el reloj", e)
         }
@@ -162,6 +169,7 @@ class CastService : Service() {
     override fun onDestroy() {
         running = false
         active = null
+        audio?.stop()
         channel?.let { Wearable.getChannelClient(this).close(it) }
         display?.release()
         projection?.stop()

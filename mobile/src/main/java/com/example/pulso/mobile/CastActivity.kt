@@ -1,7 +1,9 @@
 package com.example.pulso.mobile
 
+import android.Manifest
 import android.app.Activity
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.media.projection.MediaProjectionManager
 import android.os.Bundle
 
@@ -10,6 +12,19 @@ class CastActivity : Activity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {
+            askToShare()
+        } else {
+            requestPermissions(arrayOf(Manifest.permission.RECORD_AUDIO), 2)
+        }
+    }
+
+    override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
+        // Si se niega el sonido, el video se transmite igual.
+        askToShare()
+    }
+
+    private fun askToShare() {
         val manager = getSystemService(MediaProjectionManager::class.java)
         startActivityForResult(manager.createScreenCaptureIntent(), 1)
     }
