@@ -68,11 +68,14 @@ class PulsoControlService : AccessibilityService() {
                 setBlackScreen(false)
                 notifyWatch()
             }
+            turnOff("pantalla apagada")
         }
     }
 
     override fun onServiceConnected() {
         instance = this
+        sawSocialApp = false
+        keepAlive()
         overlay = BlackScreenOverlay(this) { on ->
             Log.i(TAG, "Pantalla negra pedida desde el teléfono: $on")
             setBlackScreen(on)
@@ -91,7 +94,13 @@ class PulsoControlService : AccessibilityService() {
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {
         if (event?.eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) {
             val pkg = event.packageName?.toString() ?: return
+            if (BankShield.isBank(pkg)) {
+                if (blackScreenOn) setBlackScreen(false)
+                turnOff("app de banco")
+                return
+            }
             if (blackScreenOn) guardForeground(pkg)
+            scheduleExitCheck()
             // Ignora el teclado, la UI del sistema y la propia capa negra para no perder la app real.
             if (pkg != "com.android.systemui" && pkg != packageName &&
                 !pkg.contains("inputmethod") && !pkg.contains("honeyboard")
@@ -99,6 +108,37 @@ class PulsoControlService : AccessibilityService() {
                 foregroundPackage = pkg
             }
         }
+    }
+
+    /** Ya se estuvo en Facebook o Instagram desde que se activó: salir de ellas apaga Pulso. */
+    private var sawSocialApp = false
+    private val idleOff = Runnable { if (currentApp() !in SOCIAL_PACKAGES && !blackScreenOn) turnOff("sin uso") }
+    private val exitCheck = Runnable {
+        val app = currentApp()
+        when {
+            app in SOCIAL_PACKAGES -> sawSocialApp = true
+            sawSocialApp && !blackScreenOn && app != null -> turnOff("saliste de la app")
+        }
+    }
+
+    private fun scheduleExitCheck() {
+        main.removeCallbacks(exitCheck)
+        main.postDelayed(exitCheck, EXIT_DELAY_MS)
+    }
+
+    /** Cada orden del reloj aplaza el apagado por falta de uso. */
+    fun keepAlive() {
+        main.removeCallbacks(idleOff)
+        main.postDelayed(idleOff, IDLE_MS)
+    }
+
+    private fun turnOff(reason: String) {
+        Log.i(TAG, "Se apaga Pulso: $reason")
+        main.removeCallbacks(idleOff)
+        main.removeCallbacks(exitCheck)
+        if (blackScreenOn) setBlackScreen(false)
+        instance = null
+        ServiceSwitch.disable(this)
     }
 
     override fun onInterrupt() = Unit
@@ -177,6 +217,7 @@ class PulsoControlService : AccessibilityService() {
 
     /** Devuelve el código de respuesta para el reloj. */
     fun execute(command: String): String {
+        keepAlive()
         val wokeUp = wakeScreenIfNeeded()
         // Si la pantalla estaba apagada, deja que se encienda antes de tocarla.
         val delay = if (wokeUp) 500L else 0L
@@ -498,6 +539,8 @@ class PulsoControlService : AccessibilityService() {
 
         /** Cuánto se fía [currentApp] de la app recién abierta antes de mirar las ventanas. */
         private const val JUST_OPENED_MS = 3_000L
+        private const val EXIT_DELAY_MS = 700L
+        private const val IDLE_MS = 60_000L
 
         /** "Omitir", "Skip ad", "Saltar anuncio ›", etc. No acepta la cuenta atrás ("Omitir en 5"). */
         private val SKIP_LABEL =

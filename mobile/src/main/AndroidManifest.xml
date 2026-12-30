@@ -2,6 +2,11 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
     <uses-permission android:name="android.permission.WAKE_LOCK" />
+    <!-- Solo por adb: permite a ServiceSwitch activar la accesibilidad de Pulso cuando se usa. -->
+    <uses-permission
+        android:name="android.permission.WRITE_SECURE_SETTINGS"
+        xmlns:tools="http://schemas.android.com/tools"
+        tools:ignore="ProtectedPermissions" />
 
     <queries>
         <package android:name="com.facebook.lite" />
@@ -25,6 +30,7 @@
 
         <service
             android:name=".PulsoControlService"
+            android:enabled="false"
             android:exported="false"
             android:label="Pulso: control desde el reloj"
             android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE">
