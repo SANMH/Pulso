@@ -20,14 +20,18 @@ import androidx.wear.tiles.TileBuilders
 import androidx.wear.tiles.TileService
 import com.example.MainActivity
 import com.example.R
+import com.google.android.gms.wearable.MessageClient
 import com.google.android.gms.wearable.Wearable
 import com.google.common.util.concurrent.ListenableFuture
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.tasks.await
+import kotlinx.coroutines.withTimeoutOrNull
 
 /**
  * Widget deslizable de Pulso (Tile): botones rápidos sin abrir la app.
@@ -38,18 +42,27 @@ import kotlinx.coroutines.tasks.await
  */
 class PulsoTileService : TileService() {
 
+    private data class Status(val text: String, val color: Int)
+
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
 
     override fun onTileRequest(requestParams: RequestBuilders.TileRequest): ListenableFuture<TileBuilders.Tile> {
         val clicked = requestParams.currentState.lastClickableId
-        if (clicked in COMMANDS) sendToPhone(clicked)
+        if (clicked !in COMMANDS) return immediate(tile(null))
 
-        val tile = TileBuilders.Tile.Builder()
-            .setResourcesVersion(RESOURCES_VERSION)
-            .setTileTimeline(TimelineBuilders.Timeline.fromLayoutElement(layout()))
-            .build()
-        return immediate(tile)
+        vibrate()
+        // El widget se dibuja cuando el teléfono responde, o al agotarse la espera.
+        return CallbackToFutureAdapter.getFuture { completer ->
+            scope.launch { completer.set(tile(sendToPhone(clicked))) }
+            "pulso-tile"
+        }
     }
+
+    private fun tile(status: Status?): TileBuilders.Tile =
+        TileBuilders.Tile.Builder()
+            .setResourcesVersion(RESOURCES_VERSION)
+            .setTileTimeline(TimelineBuilders.Timeline.fromLayoutElement(layout(status)))
+            .build()
 
     override fun onTileResourcesRequest(
         requestParams: RequestBuilders.ResourcesRequest
@@ -73,34 +86,70 @@ class PulsoTileService : TileService() {
         super.onDestroy()
     }
 
-    private fun sendToPhone(command: String) {
-        vibrate()
-        scope.launch {
-            try {
+    /** Manda la orden y espera la respuesta del teléfono para mostrarla. */
+    private suspend fun sendToPhone(command: String): Status {
+        val messages = Wearable.getMessageClient(this)
+        val reply = CompletableDeferred<List<String>>()
+        val listener = MessageClient.OnMessageReceivedListener { event ->
+            if (event.path == PulsoProtocol.ACK_PATH) {
+                val parts = String(event.data, Charsets.UTF_8).split('|')
+                if (parts.getOrNull(1) == command) reply.complete(parts)
+            }
+        }
+        return try {
+            withTimeoutOrNull(REPLY_TIMEOUT_MS) {
                 val nodes = Wearable.getNodeClient(this@PulsoTileService).connectedNodes.await()
-                if (nodes.isEmpty()) Log.w(TAG, "Teléfono no conectado: '$command' no se envió")
-                val messages = Wearable.getMessageClient(this@PulsoTileService)
+                if (nodes.isEmpty()) return@withTimeoutOrNull Status("Sin teléfono", ERROR)
+                messages.addListener(listener).await()
                 nodes.forEach {
                     messages.sendMessage(it.id, PulsoProtocol.CMD_PATH, command.toByteArray(Charsets.UTF_8)).await()
                 }
-                Log.i(TAG, "Orden '$command' enviada desde el widget")
-            } catch (e: Exception) {
-                Log.w(TAG, "No se pudo enviar '$command'", e)
-            }
+                statusOf(reply.await())
+            } ?: Status("Sin respuesta", ERROR)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Log.w(TAG, "No se pudo enviar '$command'", e)
+            Status("No se envió", ERROR)
+        } finally {
+            messages.removeListener(listener)
         }
     }
 
+    /** Respuesta del teléfono: resultado|orden|app|volumen|pantallaNegra. Guarda los dos estados. */
+    private fun statusOf(parts: List<String>): Status {
+        val editor = prefs().edit()
+        parts.getOrNull(3)?.toIntOrNull()?.let { editor.putInt(KEY_VOLUME, it) }
+        parts.getOrNull(4)?.let { editor.putBoolean(KEY_BLACK, it == "1") }
+        editor.apply()
+        return when (parts.firstOrNull()) {
+            PulsoProtocol.ACK_OK -> Status("Recibido", ACCENT)
+            PulsoProtocol.ACK_NO_APP -> Status("Sin la app", ERROR)
+            PulsoProtocol.ACK_NO_SERVICE -> Status("Inactivo", ERROR)
+            else -> Status("No se pudo", ERROR)
+        }
+    }
+
+    private fun prefs() = getSharedPreferences("pulso_tile", Context.MODE_PRIVATE)
+
     // ---- Diseño ----
 
-    private fun layout(): LayoutElementBuilders.LayoutElement =
-        LayoutElementBuilders.Column.Builder()
+    private fun layout(status: Status?): LayoutElementBuilders.LayoutElement {
+        val black = prefs().getBoolean(KEY_BLACK, false)
+        return LayoutElementBuilders.Column.Builder()
             .setHorizontalAlignment(LayoutElementBuilders.HORIZONTAL_ALIGN_CENTER)
-            .addContent(title())
+            .addContent(title(status))
             .addContent(gap(8))
             .addContent(
                 row(
                     button(PulsoProtocol.CMD_OPEN_FACEBOOK_VIDEO, ICON_FB_VIDEO, "Videos de Facebook", FACEBOOK_BLUE),
-                    button(PulsoProtocol.CMD_BLACK_SCREEN, ICON_MOON, "Pantalla negra", CHIP, ACCENT),
+                    button(
+                        PulsoProtocol.CMD_BLACK_SCREEN,
+                        ICON_MOON,
+                        if (black) "Quitar pantalla negra" else "Pantalla negra",
+                        if (black) ACCENT else CHIP,
+                        if (black) CHIP else ACCENT
+                    ),
                     button(PulsoProtocol.CMD_OPEN_INSTAGRAM_VIDEO, ICON_IG_REELS, "Reels de Instagram", INSTAGRAM_PINK)
                 )
             )
@@ -119,9 +168,12 @@ class PulsoTileService : TileService() {
                 )
             )
             .build()
+    }
 
-    /** "Pulso" en la parte de arriba: abre la app completa. */
-    private fun title(): LayoutElementBuilders.LayoutElement {
+    /** Arriba: "Pulso" o el resultado de la última orden, y el volumen. Al tocarlo abre la app. */
+    private fun title(status: Status?): LayoutElementBuilders.LayoutElement {
+        val volume = prefs().getInt(KEY_VOLUME, -1)
+        val text = (status?.text ?: "Pulso") + if (volume >= 0) " · $volume%" else ""
         val open = ActionBuilders.LaunchAction.Builder()
             .setAndroidActivity(
                 ActionBuilders.AndroidActivity.Builder()
@@ -131,12 +183,12 @@ class PulsoTileService : TileService() {
             )
             .build()
         return LayoutElementBuilders.Text.Builder()
-            .setText("Pulso")
+            .setText(text)
             .setFontStyle(
                 LayoutElementBuilders.FontStyle.Builder()
                     .setSize(sp(16f))
                     .setWeight(LayoutElementBuilders.FONT_WEIGHT_BOLD)
-                    .setColor(argb(ACCENT))
+                    .setColor(argb(status?.color ?: ACCENT))
                     .build()
             )
             .setModifiers(
@@ -223,6 +275,9 @@ class PulsoTileService : TileService() {
         private const val TAG = "PulsoTile"
         private const val RESOURCES_VERSION = "1"
         private const val SIZE = 46
+        private const val REPLY_TIMEOUT_MS = 8_500L
+        private const val KEY_BLACK = "black"
+        private const val KEY_VOLUME = "volume"
 
         private const val ICON_UP = "up"
         private const val ICON_DOWN = "down"
@@ -258,5 +313,6 @@ class PulsoTileService : TileService() {
         private const val CHIP = 0xFF1E293B.toInt()
         private const val FACEBOOK_BLUE = 0xFF1877F2.toInt()
         private const val INSTAGRAM_PINK = 0xFFE1306C.toInt()
+        private const val ERROR = 0xFFF87171.toInt()
     }
 }
