@@ -12,6 +12,7 @@ import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import android.os.PowerManager
+import android.os.SystemClock
 import android.util.Log
 import android.view.WindowManager
 import android.view.accessibility.AccessibilityEvent
@@ -113,7 +114,11 @@ class PulsoControlService : AccessibilityService() {
     /** Ya se estuvo en Facebook o Instagram desde que se activó: salir de ellas apaga Pulso. */
     private var sawSocialApp = false
     private val idleOff = Runnable { if (currentApp() !in SOCIAL_PACKAGES && !blackScreenOn) turnOff("sin uso") }
+    /** Mientras se acepta el aviso de compartir, Android muestra otras pantallas: no es salir de la app. */
+    private var holdUntil = 0L
+
     private val exitCheck = Runnable {
+        if (SystemClock.uptimeMillis() < holdUntil) return@Runnable
         val app = currentApp()
         when {
             app in SOCIAL_PACKAGES -> sawSocialApp = true
@@ -132,7 +137,27 @@ class PulsoControlService : AccessibilityService() {
         main.postDelayed(idleOff, IDLE_MS)
     }
 
+    /** Quita la pantalla negra y abre el aviso de compartir pantalla. */
+    fun showPermissionPrompt(intent: Intent) {
+        main.post {
+            if (blackScreenOn) {
+                setBlackScreen(false)
+                notifyWatch()
+            }
+            holdUntil = SystemClock.uptimeMillis() + PROMPT_HOLD_MS
+            startActivity(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        }
+    }
+
+    /** El aviso ya se aceptó: se espera a que vuelva Facebook y se sigue vigilando la salida. */
+    fun castStarted() {
+        holdUntil = SystemClock.uptimeMillis() + CAST_SETTLE_MS
+        main.removeCallbacks(exitCheck)
+        main.postDelayed(exitCheck, CAST_SETTLE_MS + 500)
+    }
+
     private fun turnOff(reason: String) {
+        stopService(Intent(this, CastService::class.java))
         Log.i(TAG, "Se apaga Pulso: $reason")
         main.removeCallbacks(idleOff)
         main.removeCallbacks(exitCheck)
@@ -497,6 +522,16 @@ class PulsoControlService : AccessibilityService() {
         }, if (shielded) 80L else 0L)
     }
 
+    /** Toque o deslizamiento pedido desde la vista del reloj, en fracciones (0-1) de la imagen capturada. */
+    fun touch(area: Rect, x1: Float, y1: Float, x2: Float, y2: Float) {
+        keepAlive()
+        fun px(f: Float) = area.left + f.coerceIn(0f, 1f) * (area.width() - 1)
+        fun py(f: Float) = area.top + f.coerceIn(0f, 1f) * (area.height() - 1)
+        val description = if (x1 == x2 && y1 == y2) tap(px(x1), py(y1))
+        else swipe(px(x1), py(y1), px(x2), py(y2))
+        main.post { dispatchThroughBlack(description) }
+    }
+
     private fun swipe(x1: Float, y1: Float, x2: Float, y2: Float): GestureDescription {
         val path = Path().apply { moveTo(x1, y1); lineTo(x2, y2) }
         return GestureDescription.Builder()
@@ -543,6 +578,8 @@ class PulsoControlService : AccessibilityService() {
         private const val JUST_OPENED_MS = 3_000L
         private const val EXIT_DELAY_MS = 700L
         private const val IDLE_MS = 60_000L
+        private const val PROMPT_HOLD_MS = 60_000L
+        private const val CAST_SETTLE_MS = 3_000L
 
         /** "Omitir", "Skip ad", "Saltar anuncio ›", etc. No acepta la cuenta atrás ("Omitir en 5"). */
         private val SKIP_LABEL =

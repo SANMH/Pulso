@@ -1,6 +1,7 @@
 package com.example.pulso.mobile
 
 import android.content.Context
+import android.content.Intent
 import android.media.AudioManager
 import android.util.Log
 import com.google.android.gms.wearable.MessageEvent
@@ -17,6 +18,13 @@ class WatchCommandListener : WearableListenerService() {
         if (event.path != PulsoProtocol.CMD_PATH) return
         val command = String(event.data, Charsets.UTF_8)
         val isVolume = command == PulsoProtocol.CMD_VOLUME_UP || command == PulsoProtocol.CMD_VOLUME_DOWN
+        // La vista del reloj nunca activa el servicio: si no, volvería a encenderse tras salir a un banco.
+        if (command == "shot" || command == "shot:full") {
+            return ScreenShot.send(this, event.sourceNodeId, video = command == "shot")
+        }
+        if (command.startsWith("touch:")) return ScreenShot.touch(command, full = false)
+        if (command.startsWith("touchv:")) return ScreenShot.touch(command, full = true)
+        if (command == "cast") return startCast(event.sourceNodeId)
         // Cualquier otra orden (también el saludo al abrir Pulso en el reloj) activa el servicio.
         val service = if (isVolume) PulsoControlService.instance else ServiceSwitch.enable(this)
 
@@ -35,6 +43,14 @@ class WatchCommandListener : WearableListenerService() {
         Wearable.getMessageClient(this)
             .sendMessage(event.sourceNodeId, PulsoProtocol.ACK_PATH, reply)
             .addOnFailureListener { Log.w(TAG, "No se pudo responder al reloj", it) }
+    }
+
+    /** Reanuda la transmisión o, si no hay sesión, muestra en el teléfono el permiso de compartir. */
+    private fun startCast(nodeId: String) {
+        if (CastService.resume(nodeId)) return
+        val service = PulsoControlService.instance ?: return
+        // La capa negra taparia el aviso y no se podria aceptar.
+        service.showPermissionPrompt(Intent(this, CastActivity::class.java))
     }
 
     private fun adjustVolume(direction: Int): String = try {
