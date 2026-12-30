@@ -2,6 +2,9 @@ package com.example.remote
 
 import android.app.Activity
 import android.graphics.Color
+import android.media.AudioAttributes
+import android.media.AudioFormat
+import android.media.AudioTrack
 import android.media.MediaCodec
 import android.media.MediaFormat
 import android.os.Build
@@ -19,6 +22,7 @@ import android.widget.TextView
 import com.google.android.gms.wearable.ChannelClient
 import com.google.android.gms.wearable.Wearable
 import java.io.DataInputStream
+import java.nio.ByteBuffer
 import java.util.Locale
 import kotlin.concurrent.thread
 import kotlin.math.hypot
@@ -30,11 +34,17 @@ class VideoActivity : Activity(), SurfaceHolder.Callback {
     private lateinit var status: TextView
     private var surface: Surface? = null
     private var channel: ChannelClient.Channel? = null
+    private var sound: ChannelClient.Channel? = null
     private var downX = 0f
     private var downY = 0f
 
     private val callback = object : ChannelClient.ChannelCallback() {
         override fun onChannelOpened(opened: ChannelClient.Channel) {
+            if (opened.path == "/pulso/audio") {
+                sound = opened
+                thread(name = "pulso-sonido") { listen(opened) }
+                return
+            }
             if (opened.path != "/pulso/video") return
             channel = opened
             thread(name = "pulso-video") { play(opened) }
@@ -44,6 +54,7 @@ class VideoActivity : Activity(), SurfaceHolder.Callback {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        volumeControlStream = android.media.AudioManager.STREAM_MUSIC
         video = SurfaceView(this)
         video.holder.addCallback(this)
         status = TextView(this).apply {
@@ -85,6 +96,8 @@ class VideoActivity : Activity(), SurfaceHolder.Callback {
         val client = Wearable.getChannelClient(this)
         client.unregisterChannelCallback(callback)
         channel?.let { client.close(it) }
+        sound?.let { client.close(it) }
+        sound = null
         channel = null
         super.onStop()
     }
@@ -161,6 +174,66 @@ class VideoActivity : Activity(), SurfaceHolder.Callback {
             decoder?.release()
         }
     }
+
+    /** Descomprime y reproduce el sonido en el altavoz o los audífonos del reloj. */
+    private fun listen(opened: ChannelClient.Channel) {
+        var decoder: MediaCodec? = null
+        var track: AudioTrack? = null
+        try {
+            val input = DataInputStream(
+                com.google.android.gms.tasks.Tasks.await(Wearable.getChannelClient(this).getInputStream(opened))
+            )
+            val info = MediaCodec.BufferInfo()
+            while (true) {
+                val bytes = ByteArray(input.readInt())
+                val flags = input.readInt()
+                input.readFully(bytes)
+                // El primer bloque describe el formato; con él se preparan descompresor y altavoz.
+                if (flags and MediaCodec.BUFFER_FLAG_CODEC_CONFIG != 0) {
+                    if (decoder != null) continue
+                    val format = MediaFormat.createAudioFormat(MediaFormat.MIMETYPE_AUDIO_AAC, 16_000, 1)
+                    format.setByteBuffer("csd-0", ByteBuffer.wrap(bytes))
+                    decoder = MediaCodec.createDecoderByType(MediaFormat.MIMETYPE_AUDIO_AAC).apply {
+                        configure(format, null, null, 0)
+                        start()
+                    }
+                    track = player().apply { play() }
+                    continue
+                }
+                val codec = decoder ?: continue
+                val speaker = track ?: continue
+                val slot = codec.dequeueInputBuffer(20_000L)
+                if (slot >= 0) {
+                    codec.getInputBuffer(slot)!!.put(bytes)
+                    codec.queueInputBuffer(slot, 0, bytes.size, System.nanoTime() / 1000, 0)
+                }
+                while (true) {
+                    val index = codec.dequeueOutputBuffer(info, 0)
+                    if (index < 0) break
+                    speaker.write(codec.getOutputBuffer(index)!!, info.size, AudioTrack.WRITE_BLOCKING)
+                    codec.releaseOutputBuffer(index, false)
+                }
+            }
+        } catch (e: Exception) {
+            Log.w(TAG, "Sonido terminado", e)
+        } finally {
+            runCatching { decoder?.stop() }
+            decoder?.release()
+            track?.release()
+        }
+    }
+
+    private fun player(): AudioTrack = AudioTrack.Builder()
+        .setAudioAttributes(AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_MEDIA).build())
+        .setAudioFormat(
+            AudioFormat.Builder()
+                .setEncoding(AudioFormat.ENCODING_PCM_16BIT)
+                .setSampleRate(16_000)
+                .setChannelMask(AudioFormat.CHANNEL_OUT_MONO)
+                .build()
+        )
+        .setBufferSizeInBytes(8_192)
+        .build()
 
     private fun drain(codec: MediaCodec, info: MediaCodec.BufferInfo): Int {
         var shown = 0

@@ -3,6 +3,8 @@
 
     <uses-permission android:name="android.permission.WAKE_LOCK" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <!-- Sonido de la app compartida, para oirlo en el reloj. -->
+    <uses-permission android:name="android.permission.RECORD_AUDIO" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PROJECTION" />
     <!-- Solo por adb: permite a ServiceSwitch activar la accesibilidad de Pulso cuando se usa. -->
     <uses-permission
@@ -30,18 +32,12 @@
             </intent-filter>
         </activity>
 
-        <!-- Prueba de video al reloj. -->
+        <!-- Pide el permiso de compartir pantalla cuando el reloj solicita el video. -->
         <activity
             android:name=".CastActivity"
-            android:exported="true"
-            android:label="Pulso Video"
+            android:exported="false"
             android:taskAffinity=""
-            android:theme="@android:style/Theme.Translucent.NoTitleBar">
-            <intent-filter>
-                <action android:name="android.intent.action.MAIN" />
-                <category android:name="android.intent.category.LAUNCHER" />
-            </intent-filter>
-        </activity>
+            android:theme="@android:style/Theme.Translucent.NoTitleBar" />
         <service
             android:name=".CastService"
             android:exported="false"
