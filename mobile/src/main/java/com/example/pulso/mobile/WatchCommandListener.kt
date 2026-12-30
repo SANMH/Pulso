@@ -16,7 +16,9 @@ class WatchCommandListener : WearableListenerService() {
     override fun onMessageReceived(event: MessageEvent) {
         if (event.path != PulsoProtocol.CMD_PATH) return
         val command = String(event.data, Charsets.UTF_8)
-        val service = PulsoControlService.instance
+        val isVolume = command == PulsoProtocol.CMD_VOLUME_UP || command == PulsoProtocol.CMD_VOLUME_DOWN
+        // Cualquier otra orden (también el saludo al abrir Pulso en el reloj) activa el servicio.
+        val service = if (isVolume) PulsoControlService.instance else ServiceSwitch.enable(this)
 
         val result = when (command) {
             // El volumen no necesita el servicio de accesibilidad.
