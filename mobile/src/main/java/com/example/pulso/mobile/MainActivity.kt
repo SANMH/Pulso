@@ -1,10 +1,13 @@
 package com.example.pulso.mobile
 
 import android.app.Activity
+import android.app.StatusBarManager
 import android.content.ComponentName
 import android.content.Intent
 import android.graphics.Color
 import android.graphics.Typeface
+import android.graphics.drawable.Icon
+import android.os.Build
 import android.os.Bundle
 import android.provider.Settings
 import android.view.Gravity
@@ -20,6 +23,7 @@ class MainActivity : Activity() {
     private lateinit var watchStatus: TextView
     private lateinit var enableButton: Button
     private lateinit var moonButton: Button
+    private lateinit var devButton: Button
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -47,6 +51,10 @@ class MainActivity : Activity() {
         moonButton = Button(this).apply {
             setOnClickListener { startActivity(Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS)) }
         }
+        devButton = Button(this).apply {
+            text = "Añadir «Modo dev» al panel rápido"
+            setOnClickListener { addDevTile() }
+        }
         val help = TextView(this).apply {
             text = "En Accesibilidad → Aplicaciones instaladas → Pulso: control desde el reloj → Activar."
             textSize = 13f
@@ -60,7 +68,7 @@ class MainActivity : Activity() {
             setBackgroundColor(Color.BLACK)
             setPadding(pad, pad, pad, pad)
             addView(title); addView(subtitle); addView(serviceStatus); addView(watchStatus)
-            addView(moonButton); addView(enableButton); addView(help)
+            addView(moonButton); addView(devButton); addView(enableButton); addView(help)
         })
     }
 
@@ -82,6 +90,16 @@ class MainActivity : Activity() {
                 watchStatus.setTextColor(Color.parseColor(if (nodes.isEmpty()) "#FB7185" else "#34D399"))
             }
             .addOnFailureListener { watchStatus.text = "✗ No se pudo consultar el reloj" }
+    }
+
+    private fun addDevTile() {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return
+        getSystemService(StatusBarManager::class.java).requestAddTileService(
+            ComponentName(this, DevModeTile::class.java),
+            getString(R.string.dev_mode),
+            Icon.createWithResource(this, R.drawable.ic_pulso_dev),
+            mainExecutor
+        ) {}
     }
 
     private fun statusText() = TextView(this).apply {

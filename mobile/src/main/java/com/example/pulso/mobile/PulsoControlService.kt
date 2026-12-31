@@ -97,6 +97,7 @@ class PulsoControlService : AccessibilityService() {
             val pkg = event.packageName?.toString() ?: return
             if (BankShield.isBank(pkg)) {
                 if (blackScreenOn) setBlackScreen(false)
+                DevMode.set(this, false)
                 turnOff("app de banco")
                 return
             }
@@ -154,6 +155,11 @@ class PulsoControlService : AccessibilityService() {
         holdUntil = SystemClock.uptimeMillis() + CAST_SETTLE_MS
         main.removeCallbacks(exitCheck)
         main.postDelayed(exitCheck, CAST_SETTLE_MS + 500)
+    }
+
+    /** Apagado pedido desde fuera del servicio (ver [AppWatcher]). */
+    fun shutDown(reason: String) {
+        main.post { turnOff(reason) }
     }
 
     private fun turnOff(reason: String) {

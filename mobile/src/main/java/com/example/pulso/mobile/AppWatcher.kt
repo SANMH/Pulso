@@ -58,6 +58,7 @@ class AppWatcher : Service() {
         val usage = getSystemService(UsageStatsManager::class.java)
         val power = getSystemService(PowerManager::class.java)
         var front: String? = null
+        var checked: String? = null
         var from = System.currentTimeMillis() - 60_000
         while (running) {
             if (power.isInteractive && allowed(this)) {
@@ -70,6 +71,10 @@ class AppWatcher : Service() {
                 }
                 // Un pequeño solape: los eventos pueden anotarse con algo de retraso.
                 from = now - 2_000
+                if (front != checked) {
+                    checked = front
+                    front?.takeIf(BankShield::isBank)?.let { protect(it) }
+                }
                 if (front in SOCIAL && PulsoControlService.instance == null) {
                     Log.i(TAG, "Se abrió $front: se enciende Pulso")
                     ServiceSwitch.enable(this)
@@ -77,6 +82,14 @@ class AppWatcher : Service() {
             }
             Thread.sleep(1_000)
         }
+    }
+
+    /** Con un banco delante se apaga todo lo que Pulso puede tener encendido. */
+    private fun protect(bank: String) {
+        Log.i(TAG, "Banco al frente ($bank): se apaga todo")
+        stopService(Intent(this, CastService::class.java))
+        PulsoControlService.instance?.shutDown("app de banco")
+        DevMode.set(this, false)
     }
 
     /** Al encender el teléfono o actualizar Pulso, vuelve a vigilar. */
