@@ -9,6 +9,7 @@ object BankShield {
         "com.bancodeguayaquil",
         "com.blu.de.diners.club",
         "com.appdeuna.wallet",
+        "com.paypal.android.p2pmobile",
     )
 
     fun isBank(pkg: String) = pkg in BANK_PACKAGES

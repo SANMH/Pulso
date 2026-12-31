@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <shortcut
+        android:shortcutId="dev_mode"
+        android:enabled="true"
+        android:icon="@drawable/ic_pulso_dev"
+        android:shortcutShortLabel="@string/dev_mode">
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:targetPackage="com.aistudio.pulsowatch.xqrmkv"
+            android:targetClass="com.example.pulso.mobile.DevModeShortcut" />
+    </shortcut>
+</shortcuts>

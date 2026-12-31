@@ -37,6 +37,9 @@
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
+            <meta-data
+                android:name="android.app.shortcuts"
+                android:resource="@xml/shortcuts" />
         </activity>
 
         <!-- Pide el permiso de compartir pantalla cuando el reloj solicita el video. -->
@@ -80,6 +83,24 @@
                 <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
             </intent-filter>
         </receiver>
+
+        <!-- Acceso directo al modo desarrollador: icono de Pulso y panel rapido. -->
+        <activity
+            android:name=".DevModeShortcut"
+            android:exported="false"
+            android:excludeFromRecents="true"
+            android:taskAffinity=""
+            android:theme="@android:style/Theme.NoDisplay" />
+        <service
+            android:name=".DevModeTile"
+            android:exported="true"
+            android:icon="@drawable/ic_pulso_dev"
+            android:label="@string/dev_mode"
+            android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
+            <intent-filter>
+                <action android:name="android.service.quicksettings.action.QS_TILE" />
+            </intent-filter>
+        </service>
 
         <service
             android:name=".WatchCommandListener"
