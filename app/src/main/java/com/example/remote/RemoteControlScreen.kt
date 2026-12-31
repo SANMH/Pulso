@@ -64,9 +64,11 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.rotary.onRotaryScrollEvent
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -156,9 +158,9 @@ fun RemoteControlScreen(link: PhoneLink) {
                     ViewToggle { context.startActivity(Intent(context, VideoActivity::class.java)) }
                 }
             }
-            Spacer(Modifier.height(8.dp))
-            // Cuatro botones de 36 dp: el máximo que cabe en esta fila sin que el borde redondo los recorte.
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            Spacer(Modifier.height(4.dp))
+            // Cuatro botones dibujados a 36 dp, con zona de toque de 41 x 44 dp: es lo que cabe sin que el borde los recorte.
+            Row(verticalAlignment = Alignment.CenterVertically) {
                 SmallAction(Icons.AutoMirrored.Rounded.VolumeDown, "Bajar volumen") { link.send(PulsoProtocol.CMD_VOLUME_DOWN) }
                 SmallAction(Icons.AutoMirrored.Rounded.ArrowBack, "Atrás") { link.send(PulsoProtocol.CMD_BACK) }
                 SmallAction(Icons.Rounded.SkipNext, "Omitir anuncio", tint = SkipAdAmber) { link.send(PulsoProtocol.CMD_SKIP_AD) }
@@ -171,14 +173,27 @@ fun RemoteControlScreen(link: PhoneLink) {
 
 @Composable
 private fun SmallAction(icon: ImageVector, description: String, tint: Color = TextPrimary, onClick: () -> Unit) {
-    PressableCircle(
-        description = description,
-        fill = Modifier.background(WatchSurfaceElevated).border(1.dp, WatchBorder, CircleShape),
-        shape = CircleShape,
-        size = 36.dp,
-        onClick = onClick
+    val interaction = remember { MutableInteractionSource() }
+    val pressed by interaction.collectIsPressedAsState()
+    val scale by animateFloatAsState(if (pressed) 0.9f else 1f, label = "press")
+    Box(
+        contentAlignment = Alignment.Center,
+        modifier = Modifier
+            .size(width = 41.dp, height = 44.dp)
+            .clickable(interactionSource = interaction, indication = null, role = Role.Button, onClick = onClick)
+            .semantics { contentDescription = description }
     ) {
-        Icon(icon, contentDescription = null, tint = tint, modifier = Modifier.size(20.dp))
+        Box(
+            contentAlignment = Alignment.Center,
+            modifier = Modifier
+                .size(36.dp)
+                .scale(scale)
+                .clip(CircleShape)
+                .background(if (pressed) WatchBorder else WatchSurfaceElevated)
+                .border(1.dp, WatchBorder, CircleShape)
+        ) {
+            Icon(icon, contentDescription = null, tint = tint, modifier = Modifier.size(20.dp))
+        }
     }
 }
 
@@ -229,9 +244,11 @@ private fun StatusPill(state: LinkState) {
             text = state.message,
             color = TextPrimary,
             fontSize = 11.sp,
-            maxLines = 1,
+            maxLines = 2,
+            lineHeight = 13.sp,
+            textAlign = TextAlign.Center,
             overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.widthIn(max = 96.dp)
+            modifier = Modifier.widthIn(max = 108.dp)
         )
     }
 }
@@ -278,7 +295,7 @@ private fun PressableCircle(
             .padding(if (highlighted) 3.dp else 0.dp)
             .clip(shape)
             .then(fill)
-            .clickable(interactionSource = interaction, indication = null, onClick = onClick)
+            .clickable(interactionSource = interaction, indication = null, role = Role.Button, onClick = onClick)
             .semantics { contentDescription = description }
     ) { content() }
 }
@@ -367,7 +384,7 @@ private fun androidx.compose.foundation.layout.ColumnScope.NavHalf(
             .weight(1f)
             .fillMaxWidth()
             .background(if (pressed) WatchBorder else Color.Transparent)
-            .clickable(interactionSource = interaction, indication = null, onClick = onClick)
+            .clickable(interactionSource = interaction, indication = null, role = Role.Button, onClick = onClick)
             .semantics { contentDescription = description }
     ) {
         Icon(icon, contentDescription = null, tint = tint, modifier = Modifier.size(30.dp))

@@ -62,6 +62,9 @@ class VideoActivity : Activity(), SurfaceHolder.Callback {
             setTextColor(Color.WHITE)
             gravity = Gravity.CENTER
             text = "Conectando…"
+            // Margen para que el borde redondo no corte las frases.
+            val side = (24 * resources.displayMetrics.density).toInt()
+            setPadding(side, 0, side, 0)
         }
         setContentView(FrameLayout(this).apply {
             setOnTouchListener { view, event ->
@@ -105,7 +108,7 @@ class VideoActivity : Activity(), SurfaceHolder.Callback {
         super.onStart()
         Wearable.getChannelClient(this).registerChannelCallback(callback).addOnSuccessListener {
             send("cast")
-            status.text = "Si aparece un aviso en el teléfono, comparte solo Facebook"
+            status.text = "En el teléfono, comparte solo Facebook"
         }
     }
 
@@ -185,7 +188,7 @@ class VideoActivity : Activity(), SurfaceHolder.Callback {
             }
         } catch (e: Exception) {
             Log.w(TAG, "Video terminado", e)
-            runOnUiThread { status.text = "Transmisión detenida" }
+            runOnUiThread { status.text = "Se detuvo. Cierra y vuelve a entrar" }
         } finally {
             runCatching { decoder?.stop() }
             decoder?.release()

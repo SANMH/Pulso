@@ -99,11 +99,11 @@ class PhoneLink(context: Context, private val scope: CoroutineScope) : MessageCl
                     delay(3_000)
                     _state.value = _state.value.copy(
                         health = LinkHealth.ERROR,
-                        message = "El teléfono no responde. ¿Instalaste Pulso en él?"
+                        message = "El teléfono no responde"
                     )
                 }
             } catch (e: Exception) {
-                _state.value = _state.value.copy(health = LinkHealth.ERROR, message = "Error: ${e.message ?: "envío fallido"}")
+                _state.value = _state.value.copy(health = LinkHealth.ERROR, message = "No se envió. Reintenta")
             }
         }
     }
@@ -148,8 +148,8 @@ class PhoneLink(context: Context, private val scope: CoroutineScope) : MessageCl
                 volumePercent = volume,
                 volumeEventId = if (isVolume) System.nanoTime() else _state.value.volumeEventId
             )
-            result == PulsoProtocol.ACK_NO_SERVICE -> LinkState(LinkHealth.ERROR, "Activa Pulso en Accesibilidad del teléfono")
-            result == PulsoProtocol.ACK_NO_APP -> LinkState(LinkHealth.ERROR, "Esa app no está instalada en el teléfono")
+            result == PulsoProtocol.ACK_NO_SERVICE -> LinkState(LinkHealth.ERROR, "Activa Pulso en el teléfono")
+            result == PulsoProtocol.ACK_NO_APP -> LinkState(LinkHealth.ERROR, "Falta esa app en el teléfono")
             else -> LinkState(LinkHealth.ERROR, "El teléfono no pudo hacerlo")
         }.copy(blackScreen = black)
     }
