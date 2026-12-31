@@ -2,6 +2,7 @@ package com.example.remote
 
 import android.app.Activity
 import android.graphics.Color
+import android.graphics.drawable.GradientDrawable
 import android.media.AudioAttributes
 import android.media.AudioFormat
 import android.media.AudioTrack
@@ -81,7 +82,23 @@ class VideoActivity : Activity(), SurfaceHolder.Callback {
             setBackgroundColor(Color.BLACK)
             addView(video, FrameLayout.LayoutParams(-1, -1, Gravity.CENTER))
             addView(status, FrameLayout.LayoutParams(-1, -2, Gravity.CENTER))
+            val size = (48 * resources.displayMetrics.density).toInt()
+            addView(closeButton(), FrameLayout.LayoutParams(size, size, Gravity.TOP or Gravity.CENTER_HORIZONTAL))
         })
+    }
+
+    /** Salida rápida: los deslizamientos se usan para manejar el teléfono. */
+    private fun closeButton() = TextView(this).apply {
+        text = "✕"
+        textSize = 18f
+        setTextColor(Color.WHITE)
+        gravity = Gravity.CENTER
+        contentDescription = "Cerrar la pantalla del teléfono"
+        background = GradientDrawable().apply {
+            shape = GradientDrawable.OVAL
+            setColor(0x99000000.toInt())
+        }
+        setOnClickListener { finish() }
     }
 
     override fun onStart() {

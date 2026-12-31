@@ -25,6 +25,7 @@ class WatchCommandListener : WearableListenerService() {
         if (command.startsWith("touch:")) return ScreenShot.touch(command, full = false)
         if (command.startsWith("touchv:")) return ScreenShot.touch(command, full = true)
         if (command == "cast") return startCast(event.sourceNodeId)
+        AppWatcher.start(this)
         // Cualquier otra orden (también el saludo al abrir Pulso en el reloj) activa el servicio.
         val service = if (isVolume) PulsoControlService.instance else ServiceSwitch.enable(this)
 

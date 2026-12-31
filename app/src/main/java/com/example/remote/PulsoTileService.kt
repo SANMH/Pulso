@@ -104,7 +104,7 @@ class PulsoTileService : TileService() {
                 nodes.forEach {
                     messages.sendMessage(it.id, PulsoProtocol.CMD_PATH, command.toByteArray(Charsets.UTF_8)).await()
                 }
-                statusOf(reply.await())
+                statusOf(command, reply.await())
             } ?: Status("Sin respuesta", ERROR)
         } catch (e: CancellationException) {
             throw e
@@ -117,17 +117,27 @@ class PulsoTileService : TileService() {
     }
 
     /** Respuesta del teléfono: resultado|orden|app|volumen|pantallaNegra. Guarda los dos estados. */
-    private fun statusOf(parts: List<String>): Status {
+    private fun statusOf(command: String, parts: List<String>): Status {
         val editor = prefs().edit()
         parts.getOrNull(3)?.toIntOrNull()?.let { editor.putInt(KEY_VOLUME, it) }
         parts.getOrNull(4)?.let { editor.putBoolean(KEY_BLACK, it == "1") }
         editor.apply()
         return when (parts.firstOrNull()) {
-            PulsoProtocol.ACK_OK -> Status("Recibido", ACCENT)
+            PulsoProtocol.ACK_OK -> Status(done(command, parts), ACCENT)
             PulsoProtocol.ACK_NO_APP -> Status("Sin la app", ERROR)
             PulsoProtocol.ACK_NO_SERVICE -> Status("Inactivo", ERROR)
             else -> Status("No se pudo", ERROR)
         }
+    }
+
+    /** Lo que acaba de pasar en el teléfono, en palabras. */
+    private fun done(command: String, parts: List<String>) = when (command) {
+        PulsoProtocol.CMD_NEXT -> "Siguiente video"
+        PulsoProtocol.CMD_PREV -> "Video anterior"
+        PulsoProtocol.CMD_BLACK_SCREEN -> if (parts.getOrNull(4) == "1") "Pantalla negra" else "Pantalla normal"
+        PulsoProtocol.CMD_OPEN_FACEBOOK_VIDEO -> "Abriendo Facebook"
+        PulsoProtocol.CMD_OPEN_INSTAGRAM_VIDEO -> "Abriendo Instagram"
+        else -> "Volumen ${parts.getOrNull(3).orEmpty()}%"
     }
 
     private fun prefs() = getSharedPreferences("pulso_tile", Context.MODE_PRIVATE)
@@ -173,8 +183,7 @@ class PulsoTileService : TileService() {
 
     /** Arriba: "Pulso" o el resultado de la última orden, y el volumen. Al tocarlo abre la app. */
     private fun title(status: Status?): LayoutElementBuilders.LayoutElement {
-        val volume = prefs().getInt(KEY_VOLUME, -1)
-        val text = (status?.text ?: "Pulso") + if (volume >= 0) " · $volume%" else ""
+        val text = status?.text ?: "Pulso"
         val open = launchAction(MainActivity::class.java.name)
         return LayoutElementBuilders.Text.Builder()
             .setText(text)

@@ -1,5 +1,6 @@
 package com.example.remote
 
+import android.content.Intent
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.material.icons.automirrored.rounded.VolumeDown
@@ -36,9 +37,8 @@ import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material.icons.rounded.KeyboardArrowUp
 import androidx.compose.material.icons.rounded.DarkMode
-import androidx.compose.material.icons.rounded.OndemandVideo
 import androidx.compose.material.icons.rounded.SkipNext
-import androidx.compose.material.icons.rounded.SlowMotionVideo
+import androidx.compose.material.icons.rounded.Visibility
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -62,6 +62,7 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.rotary.onRotaryScrollEvent
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -88,10 +89,10 @@ private val InstagramGradient = Brush.linearGradient(
     end = Offset(Float.POSITIVE_INFINITY, 0f)
 )
 private val SkipAdAmber = Color(0xFFFBBF24)
-private val ButtonSize = 42.dp
+private val ButtonSize = 48.dp
 
 /**
- * Mando a distancia. Izquierda: Facebook Lite y su sección de video. Derecha: Instagram y Reels.
+ * Mando a distancia. Izquierda: videos de Facebook y pantalla negra. Derecha: Reels y ver el teléfono.
  * Centro: anterior / siguiente (también con el bisel o deslizando).
  * Abajo: volumen, atrás y omitir anuncio.
  */
@@ -101,6 +102,7 @@ fun RemoteControlScreen(link: PhoneLink) {
     val focusRequester = remember { FocusRequester() }
     val swipeThresholdPx = with(LocalDensity.current) { 36.dp.toPx() }
     val rotary = remember { RotaryAccumulator() }
+    val context = LocalContext.current
 
     LaunchedEffect(Unit) { focusRequester.requestFocus() }
 
@@ -132,20 +134,14 @@ fun RemoteControlScreen(link: PhoneLink) {
         contentAlignment = Alignment.Center
     ) {
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
-            // Arriba la pantalla es más estrecha: botón pequeño + mensaje acortado para que quepan.
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                BlackScreenToggle(on = state.blackScreen) { link.send(PulsoProtocol.CMD_BLACK_SCREEN) }
-                StatusPill(state)
-            }
-            Spacer(Modifier.height(10.dp))
+            StatusPill(state)
+            Spacer(Modifier.height(8.dp))
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     FacebookButton(highlighted = state.foregroundApp == "Facebook") {
-                        link.send(PulsoProtocol.CMD_OPEN_FACEBOOK)
-                    }
-                    VideoShortcut(Icons.Rounded.OndemandVideo, FacebookBlue, "Videos de Facebook") {
                         link.send(PulsoProtocol.CMD_OPEN_FACEBOOK_VIDEO)
                     }
+                    BlackScreenToggle(on = state.blackScreen) { link.send(PulsoProtocol.CMD_BLACK_SCREEN) }
                 }
                 Spacer(Modifier.width(12.dp))
                 NavCapsule(
@@ -155,14 +151,12 @@ fun RemoteControlScreen(link: PhoneLink) {
                 Spacer(Modifier.width(12.dp))
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     InstagramButton(highlighted = state.foregroundApp == "Instagram") {
-                        link.send(PulsoProtocol.CMD_OPEN_INSTAGRAM)
-                    }
-                    VideoShortcut(Icons.Rounded.SlowMotionVideo, InstagramPink, "Reels de Instagram") {
                         link.send(PulsoProtocol.CMD_OPEN_INSTAGRAM_VIDEO)
                     }
+                    ViewToggle { context.startActivity(Intent(context, VideoActivity::class.java)) }
                 }
             }
-            Spacer(Modifier.height(10.dp))
+            Spacer(Modifier.height(8.dp))
             // Cuatro botones de 36 dp: el máximo que cabe en esta fila sin que el borde redondo los recorte.
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 SmallAction(Icons.AutoMirrored.Rounded.VolumeDown, "Bajar volumen") { link.send(PulsoProtocol.CMD_VOLUME_DOWN) }
@@ -249,14 +243,14 @@ private fun BlackScreenToggle(on: Boolean, onClick: () -> Unit) {
         description = if (on) "Quitar pantalla negra del teléfono" else "Pantalla negra en el teléfono",
         fill = if (on) Modifier.background(CyanPulse) else Modifier.background(WatchSurfaceElevated).border(1.dp, WatchBorder, CircleShape),
         shape = CircleShape,
-        size = 26.dp,
+        size = ButtonSize,
         onClick = onClick
     ) {
         Icon(
             Icons.Rounded.DarkMode,
             contentDescription = null,
             tint = if (on) WatchBlack else TextPrimary,
-            modifier = Modifier.size(15.dp)
+            modifier = Modifier.size(22.dp)
         )
     }
 }
@@ -328,16 +322,15 @@ private fun InstagramButton(highlighted: Boolean, onClick: () -> Unit) {
     }
 }
 
+/** Ver y manejar el teléfono desde el reloj. */
 @Composable
-private fun VideoShortcut(icon: ImageVector, tint: Color, description: String, onClick: () -> Unit) {
+private fun ViewToggle(onClick: () -> Unit) {
     PressableCircle(
-        description = description,
+        description = "Ver el teléfono en el reloj",
         fill = Modifier.background(WatchSurfaceElevated).border(1.dp, WatchBorder, CircleShape),
-        shape = CircleShape,
-        size = ButtonSize,
         onClick = onClick
     ) {
-        Icon(icon, contentDescription = null, tint = tint, modifier = Modifier.size(22.dp))
+        Icon(Icons.Rounded.Visibility, contentDescription = null, tint = CyanPulse, modifier = Modifier.size(22.dp))
     }
 }
 

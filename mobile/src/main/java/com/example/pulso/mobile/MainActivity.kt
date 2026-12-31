@@ -19,6 +19,7 @@ class MainActivity : Activity() {
     private lateinit var serviceStatus: TextView
     private lateinit var watchStatus: TextView
     private lateinit var enableButton: Button
+    private lateinit var moonButton: Button
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -43,6 +44,9 @@ class MainActivity : Activity() {
             text = "Activar Pulso en Accesibilidad"
             setOnClickListener { startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) }
         }
+        moonButton = Button(this).apply {
+            setOnClickListener { startActivity(Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS)) }
+        }
         val help = TextView(this).apply {
             text = "En Accesibilidad → Aplicaciones instaladas → Pulso: control desde el reloj → Activar."
             textSize = 13f
@@ -56,12 +60,15 @@ class MainActivity : Activity() {
             setBackgroundColor(Color.BLACK)
             setPadding(pad, pad, pad, pad)
             addView(title); addView(subtitle); addView(serviceStatus); addView(watchStatus)
-            addView(enableButton); addView(help)
+            addView(moonButton); addView(enableButton); addView(help)
         })
     }
 
     override fun onResume() {
         super.onResume()
+        val moon = AppWatcher.allowed(this)
+        moonButton.text = if (moon) "✓ Luna automática activada" else "Mostrar la luna al abrir Facebook o Instagram"
+        AppWatcher.start(this)
         val enabled = isServiceEnabled()
         serviceStatus.text = if (enabled) "✓ Control activado" else "✗ Control desactivado"
         serviceStatus.setTextColor(Color.parseColor(if (enabled) "#34D399" else "#FB7185"))
